@@ -6,7 +6,7 @@ settings:
 
 overrides:
   '@mlightcad/mtext-parser': ^1.5.8
-  '@mlightcad/mtext-renderer': ^0.13.14
+  '@mlightcad/mtext-renderer': ^0.13.15
   '@types/three': ^0.186.0
   three: ^0.186.1
 
@@ -64,8 +64,8 @@ importers:
         specifier: ^1.5.8
         version: 1.5.8
       '@mlightcad/mtext-renderer':
-        specifier: ^0.13.14
-        version: 0.13.14(@mlightcad/mtext-parser@1.5.8)(three@0.186.1)
+        specifier: ^0.13.15
+        version: 0.13.15(@mlightcad/mtext-parser@1.5.8)(three@0.186.1)
       diff:
         specifier: ^7.0.0
         version: 7.0.0
@@ -169,8 +169,8 @@ importers:
         specifier: ^1.5.8
         version: 1.5.8
       '@mlightcad/mtext-renderer':
-        specifier: ^0.13.14
-        version: 0.13.14(@mlightcad/mtext-parser@1.5.8)(three@0.186.1)
+        specifier: ^0.13.15
+        version: 0.13.15(@mlightcad/mtext-parser@1.5.8)(three@0.186.1)
       '@types/node':
         specifier: ^24.4.0
         version: 24.10.13
@@ -598,8 +598,8 @@ packages:
   '@mlightcad/mtext-parser@1.5.8':
     resolution: {integrity: sha512-aXSSSnYm0+aUGlEkYsKGWpmddd/I5zlT+fbTGWubGkXkUT6P5qbE080FGcRlGUHPdD+9zJS0UF1lE0UBL4Kg6g==}
 
-  '@mlightcad/mtext-renderer@0.13.14':
-    resolution: {integrity: sha512-EO0KIhIgyv0PMYbg5C0057/llVf757n7fyB7e7R7ocvewt9k4Tl1BFHDNOUl7lfd5ODgGrehCTnj2U48688mXQ==}
+  '@mlightcad/mtext-renderer@0.13.15':
+    resolution: {integrity: sha512-W1akEIA8LY00sn0AYokMkNQU06PnDG8k8FqcDzZ/1Jx0PaiTQOjuZw5lpMGdB+3Q5qlw/sZlzYhIJ14bkh1Zng==}
     peerDependencies:
       '@mlightcad/mtext-parser': ^1.5.8
       three: ^0.186.1
@@ -2277,7 +2277,7 @@ snapshots:
 
   '@mlightcad/mtext-parser@1.5.8': {}
 
-  '@mlightcad/mtext-renderer@0.13.14(@mlightcad/mtext-parser@1.5.8)(three@0.186.1)':
+  '@mlightcad/mtext-renderer@0.13.15(@mlightcad/mtext-parser@1.5.8)(three@0.186.1)':
     dependencies:
       '@mlightcad/mtext-parser': 1.5.8
       '@mlightcad/shx-parser': 1.4.6

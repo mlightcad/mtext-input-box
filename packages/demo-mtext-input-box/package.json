@@ -13,7 +13,7 @@
   "dependencies": {
     "@mlightcad/mtext-input-box": "workspace:*",
     "@mlightcad/mtext-parser": "^1.5.8",
-    "@mlightcad/mtext-renderer": "^0.13.14",
+    "@mlightcad/mtext-renderer": "^0.13.15",
     "element-plus": "^2.13.4",
     "three": "^0.186.1",
     "diff": "^7.0.0",
