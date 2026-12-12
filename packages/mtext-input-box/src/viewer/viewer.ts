@@ -15,6 +15,7 @@ import {
   MText,
   MTextAttachmentPoint,
   MTextFlowDirection,
+  MTextLineSpacingStyle,
   resolveMTextWrapWidth,
   UnifiedRenderer,
   type ColorSettings,
@@ -91,6 +92,19 @@ export class MTextInputBox {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
   private readonly mtextRenderer: UnifiedRenderer;
+  /**
+   * Optional host draw path (same renderer as the in-scene MTEXT). When set,
+   * {@link relayout} uses it instead of {@link mtextRenderer}.
+   */
+  private readonly hostRenderMText:
+    | ((
+        mtextData: MTextData,
+        textStyle: TextStyle,
+        colorSettings: ColorSettings
+      ) => MTextObject)
+    | null;
+  /** Optional host font loader paired with {@link hostRenderMText}. */
+  private readonly hostLoadFonts: ((fonts: string[]) => Promise<void>) | null;
   private readonly cursorRenderer: CursorRenderer;
   private static readonly FALLBACK_LINE_ADVANCE_RATIO = 1.5;
   private static readonly DEFAULT_TEXT_STYLE: TextStyle = {
@@ -123,6 +137,11 @@ export class MTextInputBox {
    * When `null`, the renderer default (same as {@link MTextInputBox.DEFAULT_LINE_SPACE_FACTOR}) is used.
    */
   private editorLineSpaceFactor: number | null = null;
+  /**
+   * Optional line spacing style forwarded to {@link MTextData.lineSpaceStyle}
+   * (DXF group 73: At Least vs Exact).
+   */
+  private editorLineSpaceStyle: MTextLineSpacingStyle | null = null;
   /**
    * MTEXT attachment (DXF group 71) for the editor box relative to
    * {@link position}. Drives {@link createMTextData} and contextual ribbon
@@ -361,6 +380,15 @@ export class MTextInputBox {
     ) {
       this.editorLineSpaceFactor = options.initialLineSpaceFactor;
     }
+    const lineSpaceStyle = options.initialLineSpaceStyle;
+    if (lineSpaceStyle === MTextLineSpacingStyle.Exact || lineSpaceStyle === 2) {
+      this.editorLineSpaceStyle = MTextLineSpacingStyle.Exact;
+    } else if (
+      lineSpaceStyle === MTextLineSpacingStyle.AtLeast ||
+      lineSpaceStyle === 1
+    ) {
+      this.editorLineSpaceStyle = MTextLineSpacingStyle.AtLeast;
+    }
     this.enableWordWrap = options.enableWordWrap ?? true;
 
     const textStyle = options.textStyle ?? MTextInputBox.DEFAULT_TEXT_STYLE;
@@ -390,7 +418,10 @@ export class MTextInputBox {
         : 0,
       standardFlag: Number.isFinite(textStyle.standardFlag) ? textStyle.standardFlag : 0,
       font: textStyle.font || MTextInputBox.DEFAULT_TEXT_STYLE.font,
-      bigFont: textStyle.bigFont ?? ''
+      bigFont: textStyle.bigFont ?? '',
+      ...(textStyle.extendedFont
+        ? { extendedFont: textStyle.extendedFont }
+        : {})
     };
     this.baseFormat = this.createBaseFormatFromTextStyle(
       this.defaultTextStyle,
@@ -401,6 +432,8 @@ export class MTextInputBox {
     this.document = new MTextDocument();
     this.uiAdapter = new EditorUiAdapter(this.document);
 
+    this.hostRenderMText = options.renderMText ?? null;
+    this.hostLoadFonts = options.loadFonts ?? null;
     this.mtextRenderer = new UnifiedRenderer('main', {
       workerUrl:
         typeof options.workerUrl === 'string'
@@ -1485,7 +1518,11 @@ export class MTextInputBox {
       // the box on the second open once fonts are cached.
       const fonts = this.collectFontNamesForText(initialText);
       const toLoad = fonts.length > 0 ? fonts : [DEFAULT_FONT_FAMILY];
-      await this.mtextRenderer.loadFonts(toLoad);
+      if (this.hostLoadFonts) {
+        await this.hostLoadFonts(toLoad);
+      } else {
+        await this.mtextRenderer.loadFonts(toLoad);
+      }
       this.lastFontKey = toLoad
         .map((font) => font.toLowerCase())
         .sort()
@@ -1521,7 +1558,11 @@ export class MTextInputBox {
       const mtextData = this.createMTextData();
       const style = this.createTextStyle();
       const colorSettings = this.resolveRenderColorSettings();
-      const object = this.mtextRenderer.syncRenderMText(mtextData, style, colorSettings);
+      // Prefer the host renderer (same stack as the in-scene MTEXT) so wrap
+      // decisions and glyph advances match the drawing bit-for-bit.
+      const object = this.hostRenderMText
+        ? this.hostRenderMText(mtextData, style, colorSettings)
+        : this.mtextRenderer.syncRenderMText(mtextData, style, colorSettings);
       // `MText.syncDraw()` appends a fresh layout group without clearing prior children.
       // If the renderer ever reuses one root for multiple draws, prune stale roots so
       // attachment / justify changes cannot leave duplicate glyph trees in the scene.
@@ -1556,8 +1597,10 @@ export class MTextInputBox {
       .join('|');
     if (!key || key === this.lastFontKey) return;
     this.lastFontKey = key;
-    this.pendingFontLoad = this.mtextRenderer
-      .loadFonts(fonts)
+    const load = this.hostLoadFonts
+      ? this.hostLoadFonts(fonts)
+      : this.mtextRenderer.loadFonts(fonts);
+    this.pendingFontLoad = load
       .then(() => undefined)
       .catch((error) => {
         console.warn('[mtext-input-box] Failed to load fonts for MTEXT', error);
@@ -2211,23 +2254,16 @@ export class MTextInputBox {
 
   private createMTextData(): MTextData {
     const height = Math.max(Number.EPSILON, this.defaultTextStyle.fixedTextHeight);
-    // Keep DXF "no wrap" (width <= 0) and let the renderer expand absurdly small
-    // positive widths via resolveMTextWrapWidth — same rules as drawing display.
-    const renderWidth =
-      this.declaredWidth <= 0
-        ? 0
-        : resolveMTextWrapWidth({
-            text: this.mtextString,
-            height,
-            width: this.declaredWidth
-          });
+    // Match AcDbMText.subWorldDraw: pass the raw DXF group-41 width and let
+    // mtext-renderer resolve absurd/tiny values once. Pre-resolving here made
+    // the editor's wrap column diverge from the in-scene draw in edge cases
+    // (last CJK glyph soft-wrapped onto a second line).
+    const width = this.declaredWidth <= 0 ? 0 : this.declaredWidth;
+    const widthFactor = this.defaultTextStyle.widthFactor;
     const data: MTextData = {
       text: this.mtextString,
       height,
-      width:
-        typeof renderWidth === 'number' && Number.isFinite(renderWidth)
-          ? renderWidth
-          : this.declaredWidth,
+      width,
       position: {
         x: this.position.x,
         y: this.position.y,
@@ -2235,10 +2271,14 @@ export class MTextInputBox {
       },
       attachmentPoint: this.editorAttachmentPoint,
       drawingDirection: this.editorDrawingDirection,
-      // Match AcDbMText.subWorldDraw: do not force widthFactor on MTextData.
-      // Renderer uses `mtextData.widthFactor || style.widthFactor`; a hardcoded
-      // `1` here would ignore TEXTSTYLE widthFactor and inflate CJK advances
-      // (false wrap + attachment drift vs the drawing).
+      // Seed the same widthFactor the drawing gets from TEXTSTYLE so
+      // `mtextData.widthFactor || style.widthFactor` cannot fall through to 1
+      // when the style snapshot is missing the field.
+      ...(typeof widthFactor === 'number' &&
+      Number.isFinite(widthFactor) &&
+      widthFactor > 0
+        ? { widthFactor }
+        : {}),
       collectCharBoxes: true
     };
     if (this.editorDirectionVector) {
@@ -2248,6 +2288,9 @@ export class MTextInputBox {
     }
     if (this.editorLineSpaceFactor != null && Number.isFinite(this.editorLineSpaceFactor)) {
       data.lineSpaceFactor = this.editorLineSpaceFactor;
+    }
+    if (this.editorLineSpaceStyle != null) {
+      data.lineSpaceStyle = this.editorLineSpaceStyle;
     }
     return data;
   }
@@ -2623,7 +2666,11 @@ export class MTextInputBox {
   }
 
   private syncUiStateFromDocument(): void {
-    this.mtextString = this.document.toMText();
+    // Serialize against the same TEXTSTYLE baseline used for parsing so
+    // inherited widthFactor / font / oblique / height are not rewritten as
+    // inline codes (which would clear SHX big fonts via `\fPrimary` and make
+    // glyphs render wider than the drawing).
+    this.mtextString = this.document.toMText(this.createDefaultParseContext());
 
     const logicalLength = this.charCount();
     this.cursorIndex = Math.min(
@@ -2859,11 +2906,12 @@ export class MTextInputBox {
       }
     }
     if (!sameFormat(snapshot.currentFormat, this.currentFormat)) return false;
-    return this.document.toMText() === this.buildMTextFromAst(snapshot.ast);
+    const baseline = this.createDefaultParseContext();
+    return this.document.toMText(baseline) === this.buildMTextFromAst(snapshot.ast);
   }
 
   private buildMTextFromAst(ast: MTextAst): string {
-    return new MTextDocument(this.cloneAst(ast)).toMText();
+    return new MTextDocument(this.cloneAst(ast)).toMText(this.createDefaultParseContext());
   }
 
   private clearHistory(): void {
@@ -3124,6 +3172,11 @@ export class MTextInputBox {
     context.capHeight = { value: this.defaultTextStyle.fixedTextHeight, isRelative: false };
     context.align = MTextLineAlignment.BOTTOM;
     context.widthFactor = { value: this.defaultTextStyle.widthFactor ?? 1, isRelative: false };
+    // Match renderer seed (`style.obliqueAngle`) so toolbar + serialization
+    // treat TEXTSTYLE oblique as inherited rather than an inline `\Q` override.
+    const oblique = this.defaultTextStyle.obliqueAngle;
+    context.oblique =
+      typeof oblique === 'number' && Number.isFinite(oblique) ? oblique : 0;
 
     if (this.isExplicitAci(this.baseFormat.aci)) {
       context.aci = this.baseFormat.aci;

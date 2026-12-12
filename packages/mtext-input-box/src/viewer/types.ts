@@ -3,7 +3,9 @@ import type { MTextColor, MTextParagraphAlignment } from '@mlightcad/mtext-parse
 import type {
   ColorSettings,
   MTextAttachmentPoint,
+  MTextData,
   MTextFlowDirection,
+  MTextObject,
   TextStyle
 } from '@mlightcad/mtext-renderer';
 import type * as THREE from 'three';
@@ -218,6 +220,11 @@ export interface MTextInputBoxOptions {
    */
   initialLineSpaceFactor?: number;
   /**
+   * Initial MTEXT line spacing style (DXF group 73: At Least / Exact).
+   * When omitted, the renderer default (At Least) is used.
+   */
+  initialLineSpaceStyle?: number;
+  /**
    * Default text style passed to `@mlightcad/mtext-renderer`.
    *
    * It is used for:
@@ -245,6 +252,22 @@ export interface MTextInputBoxOptions {
   toolbar?: MTextToolbarOptions;
   /** Optional ACI color settings for byLayer (256) and byBlock (0). */
   colorSettings?: ColorSettings;
+  /**
+   * Optional host renderer used instead of the box's private
+   * {@link UnifiedRenderer}. CAD hosts should pass the same renderer that draws
+   * the in-scene MTEXT (e.g. `AcTrMTextRenderer.syncRenderMText`) so soft-wrap
+   * and glyph advances match the drawing exactly.
+   */
+  renderMText?: (
+    mtextData: MTextData,
+    textStyle: TextStyle,
+    colorSettings: ColorSettings
+  ) => MTextObject;
+  /**
+   * Optional host font loader. When {@link renderMText} is provided, use this to
+   * warm the same font cache the drawing uses before the first layout.
+   */
+  loadFonts?: (fonts: string[]) => Promise<void>;
 }
 
 /** Directional cursor movement commands. */
