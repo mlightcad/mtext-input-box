@@ -2279,7 +2279,12 @@ export class MTextInputBox {
       widthFactor > 0
         ? { widthFactor }
         : {}),
-      collectCharBoxes: true
+      collectCharBoxes: true,
+      // The input box adds the returned object to its own scene. Hosts that
+      // enable mesh-glyph instancing (e.g. AcTrMTextRenderer) otherwise default
+      // unspecified draws to `placement` for a world InstancedMesh batch — those
+      // placements never become Mesh children here, so the editor box looks empty.
+      meshGlyphOutputMode: 'merge'
     };
     if (this.editorDirectionVector) {
       data.directionVector = { ...this.editorDirectionVector };
