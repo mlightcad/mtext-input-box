@@ -116,8 +116,15 @@ export class MTextDocument {
     return this.insertText(text, style);
   }
 
-  toMText(): string {
-    return buildMTextFromAst(this._ast);
+  /**
+   * Serializes the document to an MTEXT source string.
+   *
+   * @param baseline - Optional parse/TEXTSTYLE baseline. When provided (the same
+   *   context used for {@link MTextDocument.fromMText}), style-inherited properties
+   *   such as widthFactor are not emitted as inline codes.
+   */
+  toMText(baseline?: MTextStyle | MTextContext): string {
+    return buildMTextFromAst(this._ast, baseline);
   }
 
   transaction(work: (doc: MTextDocument) => void): this {

@@ -77,9 +77,25 @@ export function parseMTextToAst(
   return { nodes };
 }
 
-/** Build mtext string from AST. */
-export function buildMTextFromAst(ast: MTextAst): string {
-  const baseStyle = contextToStyle(new MTextContext());
+/**
+ * Build mtext string from AST.
+ *
+ * @param ast - Character-level AST to serialize.
+ * @param baseline - Style treated as already active outside the string (typically
+ *   the TEXTSTYLE defaults used when parsing). Properties that match this baseline
+ *   are omitted so the renderer keeps applying them from the text style instead
+ *   of redundant inline `\W` / `\f` / `\Q` / `\H` codes. Omitting the baseline
+ *   falls back to a fresh {@link MTextContext} (widthFactor 1, empty font, …).
+ */
+export function buildMTextFromAst(
+  ast: MTextAst,
+  baseline?: MTextStyle | MTextContext
+): string {
+  const baseStyle = !baseline
+    ? contextToStyle(new MTextContext())
+    : baseline instanceof MTextContext
+      ? contextToStyle(baseline)
+      : cloneStyle(baseline);
   let out = '';
   let i = 0;
 
@@ -109,7 +125,11 @@ export function buildMTextFromAst(ast: MTextAst): string {
     if (stylesEqual(runStyle, baseStyle)) {
       out += runContent;
     } else {
-      out += `{${serializeStyleDelta(null, runStyle)}${runContent}}`;
+      // Delta against the parse/TEXTSTYLE baseline — not a blank MTextContext —
+      // so style-inherited widthFactor/font/oblique are not rewritten as inline
+      // codes (which would also clear SHX big fonts via a bare `\fPrimary`).
+      const delta = serializeStyleDelta(baseStyle, runStyle);
+      out += delta ? `{${delta}${runContent}}` : runContent;
     }
 
     i = j;
