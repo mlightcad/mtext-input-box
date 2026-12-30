@@ -68,8 +68,8 @@ function attachmentColumnMinLocal(
   const a = attachment as number | undefined;
   // Left column: 1 TL, 4 ML, 7 BL, 10 baseline-left
   if (a === undefined || a === 1 || a === 4 || a === 7 || a === 10) return 0;
-  // Center column: 2 TC, 5 MC, 8 BC, 11 baseline-center
-  if (a === 2 || a === 5 || a === 8 || a === 11) return -w / 2;
+  // Center column: 2 TC, 5 MC, 8 BC, 11 baseline-center, 21 TEXT Middle (kBaseMid)
+  if (a === 2 || a === 5 || a === 8 || a === 11 || a === 21) return -w / 2;
   // Right column: 3 TR, 6 MR, 9 BR, 12 baseline-right
   if (a === 3 || a === 6 || a === 9 || a === 12) return -w;
   return 0;
@@ -149,6 +149,11 @@ export class MTextInputBox {
    * point for this attachment (not always the box top-left).
    */
   private editorAttachmentPoint: MTextAttachmentPoint = MTextAttachmentPoint.TopLeft;
+  /**
+   * When true, {@link createMTextData} sets {@link MTextData.textJustification}
+   * so single-line TEXT matches the in-scene AutoCAD ink-box anchor.
+   */
+  private editorTextJustification = false;
   /** MTEXT flow direction (DXF group 72). */
   private editorDrawingDirection: MTextFlowDirection = MTextFlowDirection.LEFT_TO_RIGHT;
   /** Optional rotation in radians forwarded to the renderer. */
@@ -356,6 +361,7 @@ export class MTextInputBox {
     if (options.initialAttachmentPoint !== undefined) {
       this.editorAttachmentPoint = options.initialAttachmentPoint;
     }
+    this.editorTextJustification = options.textJustification === true;
     if (options.initialDrawingDirection !== undefined) {
       this.editorDrawingDirection = options.initialDrawingDirection;
     }
@@ -855,8 +861,15 @@ export class MTextInputBox {
    * `BR`, etc.), matching AutoCAD nine-point attachment.
    */
   public setAttachmentPoint(attachmentPoint: string): void {
-    const next = this.mapRibbonAttachmentCode(attachmentPoint);
+    const requested = attachmentPoint.trim().toUpperCase();
+    const next = this.mapRibbonAttachmentCode(requested);
     if (next === undefined || next === this.editorAttachmentPoint) return;
+    // Ribbon codes are the 9-point MTEXT set. TEXT slots such as BaselineLeft
+    // (10) and BaselineMid (21) display as BL/MC; re-selecting that displayed
+    // code must keep the original slot so commit still writes TEXT modes.
+    if (this.attachmentPointToRibbonCode(this.editorAttachmentPoint) === requested) {
+      return;
+    }
 
     // Keep the on-screen text frame fixed: DXF insertion point is the selected
     // attachment location on the bounding box, so changing attachment must move
@@ -2000,7 +2013,9 @@ export class MTextInputBox {
     const midY = (minY + maxY) / 2;
     const a = this.editorAttachmentPoint as number | undefined;
     if (a === undefined || a === 1 || a === 2 || a === 3) return -maxY;
-    if (a === 4 || a === 5 || a === 6) return -midY;
+    // Middle row, including TEXT Middle (`kBaseMid` / 21) which centers on the
+    // box midpoint rather than half the text height.
+    if (a === 4 || a === 5 || a === 6 || a === 21) return -midY;
     // Bottom / baseline rows (7–12)
     return -minY;
   }
@@ -2271,6 +2286,7 @@ export class MTextInputBox {
       },
       attachmentPoint: this.editorAttachmentPoint,
       drawingDirection: this.editorDrawingDirection,
+      ...(this.editorTextJustification ? { textJustification: true } : {}),
       // Seed the same widthFactor the drawing gets from TEXTSTYLE so
       // `mtextData.widthFactor || style.widthFactor` cannot fall through to 1
       // when the style snapshot is missing the field.
@@ -3275,6 +3291,10 @@ export class MTextInputBox {
       case MTextAttachmentPoint.BaselineRight:
         return new THREE.Vector3(right, bottom, z);
       default:
+        // TEXT Middle (`kBaseMid` / 21). Numeric so unit tests can partial-mock the enum.
+        if ((point as number) === 21) {
+          return new THREE.Vector3(midX, midY, z);
+        }
         return new THREE.Vector3(left, top, z);
     }
   }
@@ -3347,6 +3367,9 @@ export class MTextInputBox {
       case MTextAttachmentPoint.BaselineRight:
         return 'BR';
       default:
+        // TEXT Middle (`kBaseMid` / 21) has no 9-point ribbon slot; show MC.
+        // {@link getMTextAttachmentPoint} still returns 21.
+        if ((point as number) === 21) return 'MC';
         return 'TL';
     }
   }

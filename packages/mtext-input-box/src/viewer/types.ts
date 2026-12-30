@@ -204,8 +204,17 @@ export interface MTextInputBoxOptions {
    * Initial MTEXT attachment (DXF group 71). Defaults to top-left when omitted.
    * The editor {@link position} is the DXF insertion point for this attachment
    * (not always the top-left corner of the text box).
+   *
+   * CAD hosts that reuse this editor for single-line TEXT/ATTRIB may also pass
+   * baseline slots 10–12 and {@link MTextAttachmentPoint.BaselineMid} (21).
    */
   initialAttachmentPoint?: MTextAttachmentPoint;
+  /**
+   * True when editing single-line TEXT/ATTRIB/ATTDEF. Forwarded to
+   * {@link MTextData.textJustification} so the overlay uses AutoCAD TEXT
+   * justification against the unslanted ink box. Leave unset for MTEXT.
+   */
+  textJustification?: boolean;
   /**
    * MTEXT drawing / flow direction (DXF group 72). Defaults to left-to-right.
    */
