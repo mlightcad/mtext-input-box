@@ -170,6 +170,7 @@ Public toolbar-related methods:
 
 - `textStyle`: default text style passed to the renderer and used to derive base insert format.
 - `imeTarget`: element used by built-in IME bridge and built-in pointer interactions.
+- `textJustification?: boolean`: set when editing single-line TEXT/ATTRIB so layout matches AutoCAD TEXT ink-box justification. Leave unset for MTEXT.
 - `enableWordWrap?: boolean`: enable/disable editor-side wrapping behavior.
 - `showBoundingBox?: boolean`: show editor boundary rectangle.
 - `boundingBoxStyle?: { color?, opacity?, padding?, zOffset? }`: boundary style overrides.

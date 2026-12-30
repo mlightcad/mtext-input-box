@@ -65,6 +65,7 @@ describe('MTextInputBox mesh glyph output mode', () => {
       defaultTextStyle: { fixedTextHeight: 3.5, widthFactor: 0.667 },
       position: new THREE.Vector3(0, 0, 0),
       editorAttachmentPoint: 1,
+      editorTextJustification: false,
       editorDrawingDirection: 1,
       editorDirectionVector: undefined,
       editorRotation: 0,
